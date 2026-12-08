@@ -62,7 +62,7 @@ public class TicketDashboardController {
         Ticket ticket = ticketRepository.findAll().stream()
                 .flatMap(t -> t.getMessages().stream())
                 .filter(m -> m.getId().equals(messageId))
-                .map(Message::getTicket)
+                .map(message -> message.getTicket())
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Message node location not found."));
 

@@ -17,7 +17,7 @@
 	<description>AI Model response for drafting reply to ticket in Email Message</description>
 
 	<properties>
-		<java.version>21</java.version>
+		<java.version>25</java.version>
 		<lang4j.version>1.0.0-beta3</lang4j.version>
 	</properties>
 

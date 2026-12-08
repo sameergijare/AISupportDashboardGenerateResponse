@@ -26,7 +26,7 @@ public class SmokeTestController {
     //Autowired
     private final KnowledgeEmbeddingRepository embeddingRepository;
     //@Autowired
-    private final TicketRepository ticketRepository;
+    //private final TicketRepository ticketRepository;
     //@Autowired
     private final EmbeddingModel embeddingModel;
 
@@ -36,7 +36,7 @@ public class SmokeTestController {
                                EmbeddingModel embeddingModel) {
         this.aiTicketingService = aiTicketingService;
         this.embeddingRepository = embeddingRepository;
-        this.ticketRepository = ticketRepository;
+        //this.ticketRepository = ticketRepository;
         this.embeddingModel = embeddingModel;
     }
 
@@ -109,7 +109,7 @@ public class SmokeTestController {
     @GetMapping
     @RequestMapping("/seed-knowledge")
     public ResponseEntity<String> seedTenantKnowledge(@RequestHeader("X-Tenant-ID") String tenantId) {
-        System.out.println("Excuting manual on-demand data seed for tenant: " + tenantId);
+        System.out.println("Executing manual on-demand data seed for tenant: " + tenantId);
 
         try {
             seedDocument(tenantId, "Password Reset Policy",
