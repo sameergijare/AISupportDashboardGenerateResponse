@@ -43,7 +43,7 @@ ollama run qwen2.5:0.5b
 Installation & Running Locally
 
 1. Clone the repository:
-   git clone https://github.com/sameergijare/MessageGenerateIntelligentReply
+   git clone https://github.com/sameergijare/MessageGenerateIntellignetReply
    cd MessageGenerateIntelligentReply
 2. Build the application
    # For Maven
