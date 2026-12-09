@@ -1,0 +1,32 @@
+Use Case: Review an AI-Drafted Support Response
+
+Goal: Help a support agent respond to customer tickets faster while keeping a human in control of the final response.
+
+Primary actor: Support agent Supporting systems: Ticket dashboard, PostgreSQL database, tenant-specific knowledge base, AI analysis and draft-generation service
+
+Preconditions: The agent is signed in, selects their tenant, and tickets and relevant knowledge-base content are available for that tenant.
+
+Main flow:
+
+The agent connects to the dashboard and views the tenant’s ticket queue.
+The system displays each ticket’s status, priority, classification, and AI confidence.
+The agent opens a ticket to review the customer’s latest message and any saved AI draft.
+The agent reviews the draft and uses it as a starting point for a response in their support workflow.
+The agent sends the final response through their existing channel.
+
+Alternate flows: If a ticket has no saved draft, the dashboard indicates that no draft is available. If there are no tickets for the selected tenant, the queue appears empty.
+
+Outcome: The agent gets a ticket-specific draft informed by the tenant’s support context, while retaining responsibility for the final response.
+
+Real-world domains where this use case fits
+
+E-commerce and retail: order status, returns, refunds, billing disputes, and account access.
+SaaS and IT support: password resets, onboarding questions, bug reports, and service outages.
+Telecommunications and internet providers: connectivity issues, billing questions, plan changes, and service interruptions.
+Travel and hospitality: booking changes, cancellations, refund requests, and guest questions.
+Property management: maintenance requests, rent or payment questions, and lease-policy inquiries.
+Education services: student account access, enrollment questions, schedules, and common policy requests.
+
+These are strongest where teams handle many repetitive questions and can provide approved answers or policy documents for the AI to use. Healthcare, financial services, and other highly regulated settings may also benefit, but need additional privacy, compliance, and human-review controls before processing real customer data.
+
+Current scope note: The project displays drafts in the dashboard, but sending replies through an external help-desk or email integration is not yet part of this flow.
