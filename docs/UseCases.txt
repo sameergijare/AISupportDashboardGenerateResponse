@@ -30,3 +30,36 @@ Education services: student account access, enrollment questions, schedules, and
 These are strongest where teams handle many repetitive questions and can provide approved answers or policy documents for the AI to use. Healthcare, financial services, and other highly regulated settings may also benefit, but need additional privacy, compliance, and human-review controls before processing real customer data.
 
 Current scope note: The project displays drafts in the dashboard, but sending replies through an external help-desk or email integration is not yet part of this flow.
+
+
+Use Case: Ingest Knowledge-Base Documents from a Filesystem Folder
+
+Goal: Make tenant-approved policy and help documents available to the ticket retrieval and AI reply-drafting workflow.
+
+Primary actor: Support platform operator
+Supporting systems: Spring Boot startup runner, configured filesystem folder, local MiniLM embedding model, PostgreSQL with pgvector
+
+Preconditions:
+- PostgreSQL and the pgvector extension are available.
+- The operator configures KNOWLEDGE_BASE_DIRECTORY and KNOWLEDGE_BASE_TENANT_ID.
+- The application process can read the configured folder.
+
+Trigger: The application starts with a non-empty KNOWLEDGE_BASE_DIRECTORY setting.
+
+Main flow:
+1. The startup runner recursively scans the configured folder for UTF-8 .txt and .md files.
+2. The system normalizes each non-empty document and splits it into 1,200-character chunks with 150-character overlap.
+3. For each file, the system checks stored chunks for the configured tenant and relative source path.
+4. Unchanged chunks reuse their stored vectors; changed or new chunks are embedded locally.
+5. The system transactionally upserts the file's chunks and vectors into knowledge_embeddings.
+6. If a modified file has fewer chunks, obsolete chunk indexes for that file are removed.
+7. Later ticket-reply retrieval can search these chunks by tenant and vector similarity.
+
+Alternate flows:
+- If KNOWLEDGE_BASE_DIRECTORY is unset, filesystem ingestion is skipped.
+- Unsupported file types are ignored; empty supported files are skipped.
+- If the directory is configured but missing or unreadable, startup reports an error instead of silently ignoring the ingestion failure.
+
+Outcome: Tenant-scoped document chunks are available to knowledge retrieval without duplicate rows on repeated startups.
+
+Operational note: Removing a whole document from the folder does not delete its previously ingested database rows. PDF, DOCX, and other formats are not currently supported.

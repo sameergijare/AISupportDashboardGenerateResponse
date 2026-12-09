@@ -44,7 +44,7 @@ public class Ticket extends BaseTenantEntity{
     private Double aiConfidenceScore; // Calculation value for human routing
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private final Instant createdAt = Instant.now();
+    private Instant createdAt = Instant.now();
 
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
     private final List<Message> messages = new ArrayList<>();

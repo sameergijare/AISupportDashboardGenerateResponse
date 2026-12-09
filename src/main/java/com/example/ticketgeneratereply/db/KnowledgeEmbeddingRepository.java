@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public interface KnowledgeEmbeddingRepository extends JpaRepository<KnowledgeEmbedding, UUID> {
 
+    long countByTenantId(String tenantId);
+
     @Query(value = """
         SELECT id, tenant_id, reference_title, raw_content_chunk 
         FROM knowledge_embeddings 

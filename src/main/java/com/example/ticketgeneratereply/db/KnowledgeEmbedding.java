@@ -6,7 +6,9 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.Filter;
 
 @Entity
-@Table(name = "knowledge_embeddings")
+@Table(name = "knowledge_embeddings", uniqueConstraints = {
+        @UniqueConstraint(columnNames = {"tenant_id", "source_path", "chunk_index"})
+})
 @Filter(name = "tenantFilter")
 public class KnowledgeEmbedding extends BaseTenantEntity{
 
@@ -20,12 +22,15 @@ public class KnowledgeEmbedding extends BaseTenantEntity{
     @Column(columnDefinition = "TEXT", nullable = false)
     private String rawContentChunk; // The parsed text snippet fed to LLM context
 
-    /**
-     * Stores the high-dimensional mathematical vector.
-     * Maps cleanly to pgvector. Requires a 1536 dimension array for text-embedding-3-small / OpenAI.
-     */
+    /** Stores the local MiniLM embedding as a 384-dimensional pgvector value. */
     @Column(columnDefinition = "vector(384)", nullable = false)
     private float[] embedding;
+
+    @Column(name = "source_path")
+    private String sourcePath;
+
+    @Column(name = "chunk_index")
+    private Integer chunkIndex;
 
     // Getters and Setters
     public java.util.UUID getId() { return id; }
@@ -35,5 +40,9 @@ public class KnowledgeEmbedding extends BaseTenantEntity{
     public void setRawContentChunk(String rawContentChunk) { this.rawContentChunk = rawContentChunk; }
     public float[] getEmbedding() { return embedding; }
     public void setEmbedding(float[] embedding) { this.embedding = embedding; }
+    public String getSourcePath() { return sourcePath; }
+    public void setSourcePath(String sourcePath) { this.sourcePath = sourcePath; }
+    public Integer getChunkIndex() { return chunkIndex; }
+    public void setChunkIndex(Integer chunkIndex) { this.chunkIndex = chunkIndex; }
 }
 

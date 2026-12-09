@@ -2,6 +2,10 @@
 server:
   port: 8080
 
+knowledge-base:
+  directory: ${KNOWLEDGE_BASE_DIRECTORY:}
+  tenant-id: ${KNOWLEDGE_BASE_TENANT_ID:uk-retail-test-ltd}
+
 spring:
   application:
     name: ai-ticket-crm

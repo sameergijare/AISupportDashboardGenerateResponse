@@ -18,7 +18,7 @@ package "Spring Boot Application :8080" {
   component "TenantContext\n(ThreadLocal)" as TenantContext
 
   package "Web Layer" {
-    component "DashboardApiController\nGET /api/dashboard/tickets\nGET /api/dashboard/csrf-token" as DashboardApi
+    component "DashboardApiController\nTicket summaries with saved AI draft\nGET /api/dashboard/csrf-token" as DashboardApi
     component "TicketDashboardController\nLegacy URL redirect" as LegacyController
     component "SmokeTestController\nDiagnostic / knowledge seed" as SmokeController
   }
@@ -28,22 +28,24 @@ package "Spring Boot Application :8080" {
     component "Local Structural Analyzer\nEmbedding similarity" as Analyzer
     component "Knowledge Embedding Repository\nTenant-filtered nearest matches" as KnowledgeRepository
     component "DataInitializer\nDemo ticket and knowledge seed" as DataInitializer
+    component "FileSystemKnowledgeBaseIngestionRunner\nApplicationRunner" as FileIngestion
+    component "KnowledgeBaseChunkStore\nTransactional JDBC upsert" as ChunkStore
   }
 
   package "Persistence Layer" {
     component "Spring Data JPA\nTicket / customer / message repositories" as Repositories
-    component "TenantEntityListener\nAssign tenant on insert" as TenantListener
   }
 }
 
 database "PostgreSQL + pgvector" as PostgreSQL {
   frame "Application tables" {
     component "tickets\ncustomers / users / messages" as TicketData
-    component "knowledge_embeddings\nTenant-scoped vector search" as KnowledgeData
+    component "knowledge_embeddings\nTenant-scoped chunks\nsource_path / chunk_index / vector(384)" as KnowledgeData
     component "ticket_classification_anchors\nVector classification examples" as AnchorData
   }
 }
 
+folder "Configured filesystem folder\nRecursive UTF-8 .txt and .md files" as KnowledgeFolder
 component "MiniLM embedding model\nLocal / in-process" as EmbeddingModel
 component "Ollama\nqwen2.5:0.5b\nlocalhost:11434" as Ollama
 
@@ -55,11 +57,9 @@ DashboardApi --> TenantFilter : Tenant-scoped request
 TenantFilter --> TenantContext : Set and clear request tenant
 DashboardApi --> Repositories : findByTenantId(tenant)
 Repositories --> PostgreSQL : JPA queries
-Repositories --> TenantListener : Populate tenant on inserts
-TenantListener --> TenantContext : Read current tenant
 PostgreSQL --> Repositories : Ticket records
 Repositories --> DashboardApi : Ticket summary source data
-DashboardApi --> Dashboard : JSON ticket summaries
+DashboardApi --> Dashboard : Ticket summaries, latest message and draft
 LegacyController --> Dashboard : Redirect to /
 
 SmokeController --> AITicketing : Diagnostic ticket sample
@@ -74,15 +74,44 @@ AITicketing --> SmokeController : Classification and draft result
 DataInitializer --> Repositories : Seed demo tickets if tenant is empty
 DataInitializer --> KnowledgeData : Seed policy chunks
 
+KnowledgeFolder --> FileIngestion : Scan at application startup
+FileIngestion --> EmbeddingModel : Embed changed chunks
+FileIngestion --> ChunkStore : Chunks and vectors
+ChunkStore --> KnowledgeData : JDBC lookup and transactional upsert
+
 note right of DashboardApi
   The dashboard derives summary cards, category and
   priority breakdowns, and confidence groups from the
   tenant-scoped ticket summaries returned by the API.
 end note
 
+note bottom of FileIngestion
+  Disabled when knowledge-base.directory is empty.
+  Supports UTF-8 .txt and .md documents recursively;
+  chunks text at 1,200 characters with 150 overlap.
+  Unchanged chunks are reused. Removing a whole file
+  does not delete its database records.
+end note
+
+note bottom of ChunkStore
+  Uses parameterized JDBC and CAST(... AS vector)
+  to avoid treating pgvector as a JDBC array.
+  Excess chunk indexes are removed transactionally
+  when a source file changes.
+end note
+
+note bottom of TenantFilter
+  Sets request tenant context from X-Tenant-ID.
+  Seeders and filesystem ingestion explicitly set
+  tenant_id; the entity listener class is not registered.
+end note
+
 note bottom of Analyzer
   The current anchor similarity query does not include
   a tenant predicate. Knowledge retrieval does.
+  Confidence is 1 - cosine distance, not a calibrated
+  probability; no anchors currently falls back to 1.0.
+  AI_PROPOSED status starts at a score of 0.85.
 end note
 
 note bottom of SmokeController

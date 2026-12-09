@@ -74,6 +74,20 @@ A multi-tenant Spring Boot application for customer-support ticket classificatio
 
 The application listens on `http://localhost:8080`.
 
+## Filesystem knowledge-base ingestion
+
+The application can recursively ingest UTF-8 `.txt` and `.md` files from a local folder into PostgreSQL. Documents are split into overlapping chunks, embedded with the local embedding model, and stored for the selected tenant.
+
+Set these environment variables before starting the application:
+
+```powershell
+$env:KNOWLEDGE_BASE_DIRECTORY = 'C:\support\knowledge-base'
+$env:KNOWLEDGE_BASE_TENANT_ID = 'uk-retail-test-ltd'
+.\mvnw.cmd spring-boot:run
+```
+
+`KNOWLEDGE_BASE_DIRECTORY` is optional; when unset, filesystem ingestion is disabled. The tenant defaults to `uk-retail-test-ltd`. Each startup reuses unchanged chunks and updates chunks for modified documents. Removing a document from the folder does not delete its previously ingested chunks from PostgreSQL.
+
 ## Dashboard
 
 Open `http://localhost:8080/` and sign in. The current local development credentials are `javainuse` / `javainuse`, configured in `src/main/resources/application.properties`. Change these credentials before using the application outside a local development environment.

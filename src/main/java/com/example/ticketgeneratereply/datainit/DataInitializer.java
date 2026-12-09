@@ -47,7 +47,7 @@ public class DataInitializer implements CommandLineRunner {
             seedDashboardTickets(testTenant);
 
             try {
-                long count = embeddingRepository.count();
+                long count = embeddingRepository.countByTenantId(testTenant);
 
                 if (count == 0) {
                     System.out.println("Seeding knowledge base vectors for " + testTenant + " using local Bge model...");

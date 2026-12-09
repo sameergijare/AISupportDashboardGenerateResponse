@@ -19,7 +19,7 @@ import java.time.Instant;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/public")
+@GetMapping("/public")
 public class SmokeTestController {
     //@Autowired
     private final AITicketingService aiTicketingService;
@@ -40,8 +40,7 @@ public class SmokeTestController {
         this.embeddingModel = embeddingModel;
     }
 
-    @GetMapping
-    @RequestMapping("/smoketest")
+    @GetMapping("/smoketest")
     @PreAuthorize("T(com.example.demo.TenantContext).getCurrentTenantId() != null")
     public ResponseEntity<Map<String, Object>> runDiagnostic() {
         try {
@@ -106,8 +105,7 @@ public class SmokeTestController {
         }
     }
 
-    @GetMapping
-    @RequestMapping("/seed-knowledge")
+    @GetMapping("/seed-knowledge")
     public ResponseEntity<String> seedTenantKnowledge(@RequestHeader("X-Tenant-ID") String tenantId) {
         System.out.println("Executing manual on-demand data seed for tenant: " + tenantId);
 
