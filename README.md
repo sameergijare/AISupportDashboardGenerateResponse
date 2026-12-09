@@ -111,6 +111,8 @@ The Spring application test starts the application context, so PostgreSQL and th
 
 ## Project layout
 
+Architecture diagrams and request-flow details are in [`docs/architecture.md`](docs/architecture.md).
+
 ```text
 src/main/java/com/example/ticketgeneratereply/
   controller/    Dashboard and application controllers
@@ -122,4 +124,7 @@ src/main/resources/
   static/        Support dashboard and ticket UI
   application.yml
   create_tickets_classification_anchors.sql
+docs/
+  architecture.md
+  architecture.puml
 ```

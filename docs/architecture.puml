@@ -1,0 +1,94 @@
+@startuml
+title AI Customer Support Ticket Dashboard - Component Architecture
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+
+actor "Support Agent" as Agent
+
+package "Browser" {
+  component "Static Support Dashboard\nOverview / Classification / Tickets" as Dashboard
+}
+
+package "Spring Boot Application :8080" {
+  component "Spring Security\nForm login / session / CSRF" as Security
+  component "TenantFilter\nX-Tenant-ID" as TenantFilter
+  component "TenantContext\n(ThreadLocal)" as TenantContext
+
+  package "Web Layer" {
+    component "DashboardApiController\nGET /api/dashboard/tickets\nGET /api/dashboard/csrf-token" as DashboardApi
+    component "TicketDashboardController\nLegacy URL redirect" as LegacyController
+    component "SmokeTestController\nDiagnostic / knowledge seed" as SmokeController
+  }
+
+  package "Service Layer" {
+    component "AI Ticketing Service\nClassification + reply drafting" as AITicketing
+    component "Local Structural Analyzer\nEmbedding similarity" as Analyzer
+    component "Knowledge Embedding Repository\nTenant-filtered nearest matches" as KnowledgeRepository
+    component "DataInitializer\nDemo ticket and knowledge seed" as DataInitializer
+  }
+
+  package "Persistence Layer" {
+    component "Spring Data JPA\nTicket / customer / message repositories" as Repositories
+    component "TenantEntityListener\nAssign tenant on insert" as TenantListener
+  }
+}
+
+database "PostgreSQL + pgvector" as PostgreSQL {
+  frame "Application tables" {
+    component "tickets\ncustomers / users / messages" as TicketData
+    component "knowledge_embeddings\nTenant-scoped vector search" as KnowledgeData
+    component "ticket_classification_anchors\nVector classification examples" as AnchorData
+  }
+}
+
+component "MiniLM embedding model\nLocal / in-process" as EmbeddingModel
+component "Ollama\nqwen2.5:0.5b\nlocalhost:11434" as Ollama
+
+Agent --> Dashboard : Sign in and use workspace
+Dashboard --> Security : Authenticated browser session
+Dashboard --> DashboardApi : GET tickets\nX-Tenant-ID
+Dashboard --> DashboardApi : GET csrf-token for logout
+DashboardApi --> TenantFilter : Tenant-scoped request
+TenantFilter --> TenantContext : Set and clear request tenant
+DashboardApi --> Repositories : findByTenantId(tenant)
+Repositories --> PostgreSQL : JPA queries
+Repositories --> TenantListener : Populate tenant on inserts
+TenantListener --> TenantContext : Read current tenant
+PostgreSQL --> Repositories : Ticket records
+Repositories --> DashboardApi : Ticket summary source data
+DashboardApi --> Dashboard : JSON ticket summaries
+LegacyController --> Dashboard : Redirect to /
+
+SmokeController --> AITicketing : Diagnostic ticket sample
+AITicketing --> Analyzer : Classify category / priority / confidence
+Analyzer --> EmbeddingModel : Embed ticket message
+Analyzer --> AnchorData : Nearest classification anchor
+AITicketing --> EmbeddingModel : Embed message for knowledge search
+AITicketing --> KnowledgeRepository : Search relevant knowledge
+KnowledgeRepository --> KnowledgeData : Top 3 matches for tenant
+AITicketing --> Ollama : Draft response when context exists
+AITicketing --> SmokeController : Classification and draft result
+DataInitializer --> Repositories : Seed demo tickets if tenant is empty
+DataInitializer --> KnowledgeData : Seed policy chunks
+
+note right of DashboardApi
+  The dashboard derives summary cards, category and
+  priority breakdowns, and confidence groups from the
+  tenant-scoped ticket summaries returned by the API.
+end note
+
+note bottom of Analyzer
+  The current anchor similarity query does not include
+  a tenant predicate. Knowledge retrieval does.
+end note
+
+note bottom of SmokeController
+  /public/smoketest is a diagnostic flow using an
+  in-memory sample ticket; it is not a production
+  ticket-ingestion endpoint.
+end note
+
+@enduml
