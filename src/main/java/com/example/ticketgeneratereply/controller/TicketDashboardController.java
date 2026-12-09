@@ -22,12 +22,11 @@ public class TicketDashboardController {
     }
 
     /**
-     * Renders the complete, initial frame wrapper layout view for the Agent Dashboard workspace.
+     * Keeps the legacy dashboard URL pointed at the static support workspace.
      */
     @GetMapping
-    public String getDashboard(Model model) {
-        model.addAttribute("tickets", ticketRepository.findAll());
-        return "dashboard/index";
+    public String getDashboard() {
+        return "redirect:/";
     }
 
     /**

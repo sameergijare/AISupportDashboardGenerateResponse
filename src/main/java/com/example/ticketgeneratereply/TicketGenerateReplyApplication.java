@@ -38,13 +38,13 @@ class SecurityConfiguration {
                 )
                 .authorizeHttpRequests(auth -> auth
                         // Allow public access to assets, static layouts, or webhook endpoints
-                        .requestMatchers("/css/**", "/js/**", "/webhooks/**", "/index.html", "/static/**").permitAll()
+                        .requestMatchers("/css/**", "/js/**", "/webhooks/**", "/static/**").permitAll()
                         // Secure your core management dashboard endpoints
-                        .requestMatchers("/dashboard/**").authenticated()
+                        .requestMatchers("/", "/index.html", "/dashboard/**", "/api/dashboard/**").authenticated()
                         .anyRequest().permitAll()
                 )
                 .formLogin(form -> form
-                        .defaultSuccessUrl("/dashboard", true)
+                        .defaultSuccessUrl("/", true)
                         .permitAll()
                 )
                 .logout(logout -> logout
