@@ -1,106 +1,125 @@
-Project Name
+# AI Customer Support Ticket Dashboard
 
-MessageGenerateIntelligentReply is a high-performance, multi-tenant Spring Boot backend application designed to securely handle and isolate intelligent reply generation across different business entities. Data isolation is maintained via dedicated schemas or identifiers within a centralized PostgreSQL database, while completions are processed via a localized LLM runtime.
+A multi-tenant Spring Boot application for customer-support ticket classification and AI-assisted reply drafting. The web dashboard gives support teams an overview of their queue, classification confidence, priority distribution, and ticket details.
 
-🚀 Getting Started
+## Features
 
-Prerequisites
+- **Support overview:** ticket totals, tickets needing attention, high/urgent tickets, and AI-classified ticket counts.
+- **Classification dashboard:** category breakdowns and confidence groups to help identify classifications that may need human review.
+- **Ticket queue:** search tickets and filter by status, classification, or priority; open a ticket to review its customer, latest message, AI draft, and assignment.
+- **Tenant-aware data:** dashboard requests use an `X-Tenant-ID` header and return tickets for that tenant.
+- **Protected workspace:** sign-in and CSRF-protected sign-out guard dashboard access.
+- **AI support:** LangChain4j connects to a local Ollama chat model for reply generation. A local MiniLM embedding model supports knowledge and classification workflows.
+- **Demo data:** on first startup, the application seeds example tickets for `uk-retail-test-ltd` if that tenant has no tickets.
 
-• Java 17 or higher
+## Technology
 
-• Maven or Gradle
+- Java 25
+- Spring Boot 4.1.1, Spring MVC, Spring Security, Thymeleaf, and Spring Data JPA
+- PostgreSQL with the pgvector extension
+- LangChain4j, Ollama (`qwen2.5:0.5b`), and the bundled MiniLM embedding model
+- Maven Wrapper
 
-• PostgreSQL instance running locally on the default port
+## Requirements
 
-• Ollama installed locally
+- JDK 25
+- PostgreSQL with pgvector installed
+- Ollama with `qwen2.5:0.5b` available for AI-generated replies
 
+## Local setup
 
-Dependency Prerequisites & Infrastructure Setup
+1. Create a PostgreSQL database and enable pgvector:
 
-Before launching the application, ensure both your local database and the open-source inference engine are up and running with the following configurations:
+   ```sql
+   CREATE DATABASE ticket_crm;
+   ```
 
-1. PostgreSQL Database
+   Connect to `ticket_crm`, then run:
 
-The application requires a PostgreSQL server listening on port 5432.
-• Ensure a database exists for the application context.
-• Update your src/main/resources/application.properties (or application.yml) file with your access credentials:
+   ```sql
+   CREATE EXTENSION IF NOT EXISTS vector;
+   ```
 
-spring.datasource.url=jdbc:postgresql://localhost:5432/your_database_name
-spring.datasource.username=your_postgres_user
-spring.datasource.password=your_postgres_password
-spring.jpa.hibernate.ddl-auto=update
+2. Create the classification-anchor table and vector index:
 
+   ```powershell
+   psql -d ticket_crm -f src/main/resources/create_tickets_classification_anchors.sql
+   ```
 
-2. Ollama Local LLM Execution Engine
+3. Configure `src/main/resources/application.yml` with the database URL, username, and password. For example:
 
-Local language model inference is managed using Ollama. The application specifically expects the qwen2.5:0.5b model variant to be present locally.
-• Download and run the Ollama instance on your machine.
-• Pull and run the model via your terminal prior to bootstrapping the application server
+   ```yaml
+   spring:
+     datasource:
+       url: jdbc:postgresql://localhost:5432/ticket_crm
+       username: postgres
+       password: your_local_password
+   ```
 
-ollama run qwen2.5:0.5b
-• Keep the Ollama service daemon active (typically listening locally on port 11434).
+   The checked-in configuration uses local development defaults; replace them with values for your environment. The application uses Hibernate `ddl-auto: update` for its JPA entities.
 
-Installation & Running Locally
+4. For AI reply generation, make sure Ollama is running. On systems where Ollama is not already running as a service, start `ollama serve` in its own terminal. Then download the configured model:
 
-1. Clone the repository:
-   git clone https://github.com/sameergijare/MessageGenerateIntellignetReply
-   cd MessageGenerateIntelligentReply
-2. Build the application
-   # For Maven
-   ./mvnw clean package
-   # For Gradle
-   ./gradlew clean build
-4. Run the application
-   # For Maven
-  ./mvnw spring-boot:run
-  # For Gradle
-  ./gradlew bootRun
+   ```powershell
+   ollama pull qwen2.5:0.5b
+   ```
 
-The server will start on http://localhost:8080.
+5. Start the application from the repository root:
 
-Multi-Tenancy Architecture
+   ```powershell
+   .\mvnw.cmd spring-boot:run
+   ```
 
-This application uses a multi-tenant architecture. All requests to protected endpoints must provide an identification context so the backend can isolate data routing.
+   On macOS or Linux, use `./mvnw spring-boot:run`.
 
-Required Headers
+The application listens on `http://localhost:8080`.
 
-Every API request requires a routing header to identify which tenant context you are accessing:
+## Dashboard
 
-Header Key	Expected Value	Description
-X-Tenant-ID	tenant1, test-tenant, etc.	The unique identifier/slug of the target customer/organization.
-Note: If this header is missing, the server will reject the request with an HTTP 400 Bad Request error: Missing required Multi-Tenant Context Routing Header.
+Open `http://localhost:8080/` and sign in. The current local development credentials are `javainuse` / `javainuse`, configured in `src/main/resources/application.properties`. Change these credentials before using the application outside a local development environment.
 
-Testing the Endpoints
+Enter a tenant ID in the dashboard and select **Connect**. The demo tenant is:
 
-Since standard web browsers cannot natively append custom headers to the address bar, use one of the following methods for local development:
+```text
+uk-retail-test-ltd
+```
 
-Option 1: Using cURL
-    curl -H "X-Tenant-ID: tenant1" http://localhost:8080/public/smoketest
+The startup initializer creates three example tickets for this tenant if it does not already have tickets. Other tenant IDs show only their own ticket records.
 
-Option 2: Using Postman / Insomnia
+## Dashboard API
 
-1. Create a new request to http://localhost:8080/public/smoketest
-2. Go to the Headers tab.
-3. Add a new row: Key = X-Tenant-ID, Value = your-tenant-value
+`GET /api/dashboard/tickets` returns ticket summaries for the tenant in the `X-Tenant-ID` request header. The endpoint requires an authenticated session; the dashboard handles the header when loading and refreshing the queue.
 
- Project Structure
+Example request after authentication:
 
- 
-├── src
-│   ├── main
-│   │   ├── java/com/company/intelligentreply    # Core application source code
-│   │   │   ├── config                           # Security & multi-tenant filters
-│   │   │   ├── controller                       # REST Endpoints
-│   │   │   └── service                          # Reply generation engines (Ollama integration)
-│   │   └── resources
-│   │       ├── static                           # Web UI assets (index.html, styles, JS)
-│   │       └── application.properties           # Database connections and model settings
-└── pom.xml / build.gradle
+```http
+GET /api/dashboard/tickets
+X-Tenant-ID: uk-retail-test-ltd
+Accept: application/json
+```
 
+The legacy `/dashboard/tickets` URL redirects to the dashboard. The dashboard also exposes its classification, priority, confidence, search, and ticket-detail views in the browser.
 
+## Build and tests
 
+```powershell
+.\mvnw.cmd clean package
+.\mvnw.cmd test
+```
 
+The Spring application test starts the application context, so PostgreSQL and the required pgvector schema must be available when running tests.
 
+## Project layout
 
-
-
+```text
+src/main/java/com/example/ticketgeneratereply/
+  controller/    Dashboard and application controllers
+  db/            JPA entities and repositories
+  datainit/      Demo ticket, knowledge, and classification-anchor initialization
+  service/       Ticket analysis, knowledge retrieval, and reply drafting
+  config/        AI model and retry configuration
+src/main/resources/
+  static/        Support dashboard and ticket UI
+  application.yml
+  create_tickets_classification_anchors.sql
+```
