@@ -19,7 +19,7 @@ import java.time.Instant;
 import java.util.Map;
 
 @RestController
-@GetMapping("/public")
+@RequestMapping("/public")
 public class SmokeTestController {
     //@Autowired
     private final AITicketingService aiTicketingService;
@@ -41,12 +41,13 @@ public class SmokeTestController {
     }
 
     @GetMapping("/smoketest")
-    @PreAuthorize("T(com.example.demo.TenantContext).getCurrentTenantId() != null")
+    @PreAuthorize("T(com.example.ticketgeneratereply.TenantContext).getCurrentTenantId() != null")
     public ResponseEntity<Map<String, Object>> runDiagnostic() {
         try {
-            // 1. Manually set a mock tenant context for this thread execution
-            String testTenant = "uk-retail-test-ltd";
-            TenantContext.setCurrentTenantId(testTenant);
+            String testTenant = TenantContext.getCurrentTenantId();
+            if (testTenant == null) {
+                throw new IllegalStateException("Tenant context is required for diagnostics.");
+            }
 
             // 2. Setup mock data objects
             Customer customer = new Customer();

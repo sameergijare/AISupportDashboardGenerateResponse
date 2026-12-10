@@ -46,6 +46,7 @@
         .button.primary { border-color: var(--brand); background: var(--brand); color: white; }
         .button:hover { filter: brightness(.97); }
         .avatar { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: #ecebff; color: #5447bd; font-size: 12px; font-weight: 700; }
+        .active-username { max-width: 150px; overflow: hidden; color: #536078; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
         .content { max-width: 1500px; margin: auto; padding: 29px 34px 46px; }
         .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 23px; }
         h1 { margin: 0; font-size: 24px; letter-spacing: -.7px; }
@@ -70,6 +71,21 @@
         .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
         .panel-heading h2 { margin: 0; font-size: 14px; font-weight: 680; letter-spacing: -.1px; }
         .panel-heading p { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+        .account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+        .account-field { display: grid; gap: 6px; color: #536078; font-size: 11px; font-weight: 650; }
+        .account-field input, .account-field select { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 7px; padding: 0 10px; outline: none; background: white; color: var(--ink); font-size: 12px; font-weight: 400; }
+        .account-field input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px #6558d91c; }
+        .account-form-help { grid-column: 1 / -1; margin: -5px 0 0; color: var(--muted); font-size: 10px; }
+        .account-form-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+        .account-form-message { margin: 0; color: var(--muted); font-size: 11px; }
+        .account-form-message.error { color: var(--red); }
+        .accounts-table-wrap { width: 100%; overflow-x: auto; border-top: 1px solid var(--line); }
+        .accounts-table { min-width: 560px; }
+        .accounts-table td { white-space: normal; overflow-wrap: anywhere; }
+        .nav button[hidden] { display: none; }
+        @media (max-width: 720px) {
+            body.account-manager .nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        }
         .text-link { border: 0; padding: 4px; background: transparent; color: var(--brand); font-size: 11px; font-weight: 650; }
         .category-list { display: grid; gap: 14px; }
         .category-row { display: grid; grid-template-columns: minmax(95px, 1.1fr) minmax(70px, 2fr) 28px; gap: 12px; align-items: center; font-size: 11px; }
@@ -141,10 +157,12 @@
             .topbar { min-height: 60px; padding: 10px 15px; }
             .tenant-input { width: min(39vw, 180px); }
             .avatar { display: none; }
+            .active-username { max-width: 100px; }
             .content { padding: 22px 14px 30px; }
             .page-heading { align-items: flex-start; }
             h1 { font-size: 21px; }
             .overview-grid { grid-template-columns: 1fr; }
+            .account-form { grid-template-columns: 1fr; }
         }
         @media (max-width: 440px) {
             .metrics { gap: 9px; }
@@ -166,6 +184,7 @@
             <button class="active" data-view="overview"><span class="nav-icon">▦</span> Overview</button>
             <button data-view="classification"><span class="nav-icon">⌁</span> Classification</button>
             <button data-view="tickets"><span class="nav-icon">▤</span> Tickets</button>
+            <button id="accountsNav" data-view="accounts" hidden><span class="nav-icon">♙</span> Accounts</button>
         </nav>
         <div class="side-bottom">Customer support workspace<br>AI-assisted ticket operations</div>
     </aside>
@@ -173,9 +192,12 @@
         <header class="topbar">
             <div class="breadcrumbs">Workspace <span aria-hidden="true">/</span> <strong id="breadcrumb">Overview</strong></div>
             <div class="top-actions">
-                <input id="tenantId" class="tenant-input" type="text" autocomplete="organization" aria-label="Tenant ID" placeholder="Enter tenant ID">
-                <button id="connectButton" class="button primary" type="button">Connect</button>
+                <select id="tenantId" class="tenant-input" aria-label="Authorized tenant" disabled>
+                    <option value="">Loading tenants…</option>
+                </select>
+                <button id="connectButton" class="button primary" type="button" disabled>Connect</button>
                 <span id="connection" class="connection">Not connected</span>
+                <span id="activeUsername" class="active-username" aria-live="polite">Loading account…</span>
                 <form id="logoutForm" class="logout-form" action="/logout" method="post">
                     <input id="csrfToken" type="hidden" name="_csrf">
                     <button class="button" type="submit">Log out</button>
@@ -192,6 +214,7 @@
                 <button id="refreshButton" class="button" type="button">↻ &nbsp;Refresh</button>
             </div>
             <div id="notice" class="notice" role="status" hidden><span id="noticeText"></span><button id="noticeClose" type="button" aria-label="Dismiss">×</button></div>
+            <div id="dashboardViewContent">
             <section class="metrics" aria-label="Ticket overview">
                 <article class="card metric">
                     <div class="metric-top"><span class="metric-label">Total tickets</span><span class="metric-icon">▤</span></div>
@@ -251,6 +274,44 @@
                 </div>
                 <div class="table-footer"><span id="tableSummary">Waiting for tenant connection</span><span>Click a ticket to inspect details</span></div>
             </section>
+            </div>
+            <section id="accountsView" class="card panel" aria-label="Account management" hidden>
+                <div class="panel-heading">
+                    <div><h2 id="accountFormTitle">Add account</h2><p id="accountFormSubtitle">Create an account with tenant-scoped access.</p></div>
+                </div>
+                <form id="accountForm" class="account-form">
+                    <label class="account-field" for="accountUsername">Username
+                        <input id="accountUsername" name="username" type="text" autocomplete="off" required maxlength="100">
+                    </label>
+                    <label class="account-field" for="accountPassword">Temporary password
+                        <input id="accountPassword" name="password" type="password" autocomplete="new-password" minlength="12" required>
+                    </label>
+                    <label class="account-field" for="accountRole">Role
+                        <select id="accountRole" name="role" required>
+                            <option value="SUPPORT">Support</option>
+                            <option value="TENANT_ADMIN">Tenant administrator</option>
+                        </select>
+                    </label>
+                    <label class="account-field" for="accountTenantIds" style="grid-column:1 / -1">Tenant IDs
+                        <input id="accountTenantIds" name="tenantIds" type="text" placeholder="uk-retail-test-ltd, acme-saas" required>
+                    </label>
+                    <p id="accountFormHelp" class="account-form-help">Use a password of at least 12 characters. Tenant administrators must be assigned exactly one tenant.</p>
+                    <div class="account-form-actions">
+                        <button id="createAccountButton" class="button primary" type="submit">Create account</button>
+                        <p id="accountFormMessage" class="account-form-message" role="status" aria-live="polite"></p>
+                    </div>
+                </form>
+                <div class="panel-heading" style="margin-top:27px">
+                    <div><h2>Accounts</h2><p id="accountListDescription">Current accounts and their tenant access.</p></div>
+                    <button id="refreshAccountsButton" class="button" type="button">Refresh</button>
+                </div>
+                <div class="accounts-table-wrap">
+                    <table class="accounts-table">
+                        <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Tenant access</th></tr></thead>
+                        <tbody id="accountRows"><tr><td colspan="4">Loading accounts…</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
         </div>
     </main>
 </div>
@@ -266,7 +327,14 @@
     </section>
 </div>
 <script>
-    const state = { tickets: [], view: "overview", connected: false };
+    const state = {
+        tickets: [],
+        view: "overview",
+        connected: false,
+        accountManager: false,
+        accountManagerRole: "",
+        managedTenantIds: []
+    };
     const el = (id) => document.getElementById(id);
     const statusNames = ["NEW", "AI_PROPOSED", "OPEN", "PENDING", "RESOLVED"];
     const priorities = ["URGENT", "HIGH", "MEDIUM", "LOW"];
@@ -288,17 +356,21 @@
     const setMetric = (id, value) => { el(id).textContent = value; };
 
     function updateView(view) {
+        if (view === "accounts" && !state.accountManager) view = "overview";
         state.view = view;
         document.querySelectorAll(".nav button").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
-        const names = { overview: "Overview", classification: "Classification", tickets: "Tickets" };
+        const names = { overview: "Overview", classification: "Classification", tickets: "Tickets", accounts: "Accounts" };
         const headings = {
             overview: ["Support overview", "A real-time view of your customer support operation."],
             classification: ["Ticket classification", "Review AI categories, confidence, and the requests behind them."],
-            tickets: ["All tickets", "Search and triage every customer request in your queue."]
+            tickets: ["All tickets", "Search and triage every customer request in your queue."],
+            accounts: ["Account management", "Create support logins and assign tenant access."]
         };
         el("breadcrumb").textContent = names[view];
         el("pageTitle").textContent = headings[view][0];
         el("pageSubtitle").textContent = headings[view][1];
+        el("dashboardViewContent").hidden = view === "accounts";
+        el("accountsView").hidden = view !== "accounts" || !state.accountManager;
         el("queueTitle").textContent = view === "classification" ? "Classified ticket queue" : "Ticket queue";
         el("queueSubtitle").textContent = view === "classification" ? "Use the classification filter to review tickets in a category." : "Search, triage, and inspect customer requests.";
         el("classificationQuality").hidden = view !== "classification";
@@ -349,7 +421,6 @@
             row.append(name, track, amount);
             confidenceList.append(row);
         });
-
         const counts = new Map();
         tickets.forEach((ticket) => {
             const category = ticket.classification || "Unclassified";
@@ -504,9 +575,9 @@
     }
 
     async function connect() {
-        const tenantId = el("tenantId").value.trim();
+        const tenantId = el("tenantId").value;
         if (!tenantId) {
-            setNotice("Enter a tenant ID to securely load its support dashboard.");
+            setNotice("Your account has no assigned tenant access. Contact an administrator.");
             el("tenantId").focus();
             return;
         }
@@ -520,8 +591,12 @@
                 cache: "no-store"
             });
             if (!response.ok) {
-                const message = response.status === 400
-                    ? "The tenant ID was not accepted. Check it and try again."
+                const message = response.status === 403
+                    ? (await response.text() || `Account "${el("activeUsername").textContent}" is not authorized for tenant "${tenantId}".`)
+                    : response.status === 401
+                    ? "Your session has expired. Please sign in again."
+                    : response.status === 400
+                    ? "Select an authorized tenant and try again."
                     : `Unable to load tickets (HTTP ${response.status}). Please try again.`;
                 throw new Error(message);
             }
@@ -553,43 +628,256 @@
         }
     }
 
+    function updateAdminAccountHelp() {
+        el("accountFormHelp").textContent = el("accountRole").value === "TENANT_ADMIN"
+            ? "Use a password of at least 12 characters. Assign a tenant administrator exactly one tenant."
+            : "Use a password of at least 12 characters. Separate tenant IDs with commas for support accounts.";
+    }
+
+    async function loadAuthorizedTenants() {
+        el("tenantId").disabled = true;
+        try {
+            const response = await fetch("/api/dashboard/tenants", { cache: "no-store" });
+            if (response.redirected || !response.headers.get("content-type")?.includes("application/json")) {
+                window.location.assign("/login");
+                return;
+            }
+            if (!response.ok) throw new Error(`Unable to load tenant access (HTTP ${response.status}).`);
+            const tenants = await response.json();
+            if (!Array.isArray(tenants)) throw new Error("The tenant access response was invalid.");
+
+            const select = el("tenantId");
+            select.replaceChildren();
+            if (!tenants.length) {
+                select.add(new Option("No tenants assigned", ""));
+                el("connectButton").disabled = true;
+                setNotice("Your account has no assigned tenant access. Contact an administrator.");
+                return;
+            }
+
+            tenants.forEach((tenant) => select.add(new Option(tenant, tenant)));
+            let previousTenant = "";
+            try {
+                previousTenant = localStorage.getItem("support-dashboard-tenant") || "";
+            } catch (error) {
+                previousTenant = "";
+            }
+            select.value = tenants.includes(previousTenant) ? previousTenant : tenants[0];
+            select.disabled = false;
+            el("connectButton").disabled = false;
+        } catch (error) {
+            el("connectButton").disabled = true;
+            el("tenantId").replaceChildren(new Option("Unable to load tenants", ""));
+            setNotice(error.message || "Unable to load tenant access.");
+        }
+    }
+
+    async function loadCurrentAccount() {
+        try {
+            const response = await fetch("/api/dashboard/session", { cache: "no-store" });
+            if (response.redirected || !response.headers.get("content-type")?.includes("application/json")) {
+                window.location.assign("/login");
+                return;
+            }
+            if (!response.ok) throw new Error(`Unable to identify signed-in account (HTTP ${response.status}).`);
+            const session = await response.json();
+            if (!session.username) throw new Error("The signed-in account response was invalid.");
+            el("activeUsername").textContent = session.username;
+            el("activeUsername").title = `Signed in as ${session.username}`;
+        } catch (error) {
+            el("activeUsername").textContent = "Account unavailable";
+            setNotice(error.message || "Unable to identify signed-in account.");
+        }
+    }
+
+    function renderAccounts(accounts) {
+        const rows = el("accountRows");
+        rows.replaceChildren();
+        if (!accounts.length) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 4;
+            cell.textContent = "No accounts found.";
+            row.append(cell);
+            rows.append(row);
+            return;
+        }
+        accounts.forEach((account) => {
+            const row = document.createElement("tr");
+            [account.username, titleCase(account.role), account.enabled ? "Enabled" : "Disabled",
+                (account.tenantIds || []).join(", ") || "No tenant access"].forEach((value) => {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.append(cell);
+            });
+            rows.append(row);
+        });
+    }
+
+    function configureAccountForm(role, managedTenantIds) {
+        state.accountManagerRole = role;
+        state.managedTenantIds = managedTenantIds;
+        const roleSelect = el("accountRole");
+        const tenantInput = el("accountTenantIds");
+        if (role === "ADMIN") {
+            roleSelect.replaceChildren(
+                new Option("Support", "SUPPORT"),
+                new Option("Tenant administrator", "TENANT_ADMIN")
+            );
+            roleSelect.disabled = false;
+            tenantInput.readOnly = false;
+            tenantInput.value = "";
+            tenantInput.placeholder = "tenant-a, tenant-b";
+            el("accountFormTitle").textContent = "Add account";
+            el("accountFormSubtitle").textContent = "Create a tenant administrator or support account.";
+            updateAdminAccountHelp();
+        } else {
+            roleSelect.replaceChildren(new Option("Support", "SUPPORT"));
+            roleSelect.disabled = true;
+            tenantInput.readOnly = true;
+            tenantInput.value = managedTenantIds.join(", ");
+            tenantInput.placeholder = "";
+            el("accountFormTitle").textContent = "Add support account";
+            el("accountFormSubtitle").textContent = `Grant support access to ${managedTenantIds[0]}.`;
+            el("accountFormHelp").textContent =
+                "Support accounts created here are limited to your tenant. Passwords must be at least 12 characters.";
+            el("accountListDescription").textContent = `Support accounts assigned only to ${managedTenantIds[0]}.`;
+        }
+        if (role === "ADMIN") {
+            el("accountListDescription").textContent = "Current accounts and their tenant access.";
+        }
+    }
+
+    async function loadManagedAccounts() {
+        try {
+            const response = await fetch("/api/account-management", { cache: "no-store" });
+            if (response.status === 403) {
+                state.accountManager = false;
+                el("accountsNav").hidden = true;
+                el("accountsView").hidden = true;
+                if (state.view === "accounts") updateView("overview");
+                return;
+            }
+            if (response.redirected || !response.headers.get("content-type")?.includes("application/json")) {
+                window.location.assign("/login");
+                return;
+            }
+            if (!response.ok) throw new Error(`Unable to load accounts (HTTP ${response.status}).`);
+            const management = await response.json();
+            if (!Array.isArray(management.accounts) || !Array.isArray(management.managedTenantIds)) {
+                throw new Error("The account management response was invalid.");
+            }
+            state.accountManager = true;
+            document.body.classList.add("account-manager");
+            el("accountsNav").hidden = false;
+            configureAccountForm(management.role, management.managedTenantIds);
+            renderAccounts(management.accounts);
+        } catch (error) {
+            setNotice(error.message || "Unable to load accounts.");
+            el("accountRows").replaceChildren();
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 4;
+            cell.textContent = error.message || "Unable to load accounts.";
+            row.append(cell);
+            el("accountRows").append(row);
+        }
+    }
+
+    async function requestCsrfToken() {
+        const response = await fetch("/api/dashboard/csrf-token", { cache: "no-store" });
+        if (response.redirected || !response.headers.get("content-type")?.includes("text/plain")) {
+            window.location.assign("/login");
+            throw new Error("Your session has ended. Please sign in again.");
+        }
+        if (!response.ok) throw new Error(`Unable to obtain a security token (HTTP ${response.status}).`);
+        const token = (await response.text()).trim();
+        if (!token) throw new Error("The security token was empty.");
+        return token;
+    }
+
     document.querySelectorAll(".nav button").forEach((button) => button.addEventListener("click", () => updateView(button.dataset.view)));
     document.querySelectorAll("[data-open-view]").forEach((button) => button.addEventListener("click", () => updateView(button.dataset.openView)));
     ["searchInput", "statusFilter", "categoryFilter", "priorityFilter"].forEach((id) => el(id).addEventListener(id === "searchInput" ? "input" : "change", renderTickets));
     el("connectButton").addEventListener("click", connect);
+    el("accountForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = el("createAccountButton");
+        const message = el("accountFormMessage");
+        const tenantIds = el("accountTenantIds").value.split(",").map((tenant) => tenant.trim()).filter(Boolean);
+        button.disabled = true;
+        message.className = "account-form-message";
+        message.textContent = "Creating account…";
+        try {
+            const csrf = await requestCsrfToken();
+            const response = await fetch("/api/account-management/accounts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf },
+                body: JSON.stringify({
+                    username: el("accountUsername").value.trim(),
+                    password: el("accountPassword").value,
+                    role: el("accountRole").value,
+                    tenantIds
+                })
+            });
+            if (!response.ok) {
+                let detail = `Account creation failed (HTTP ${response.status}).`;
+                if (response.headers.get("content-type")?.includes("application/json")) {
+                    const errorBody = await response.json();
+                    if (errorBody.error) detail = errorBody.error;
+                } else {
+                    const responseText = await response.text();
+                    if (responseText) detail = responseText;
+                }
+                throw new Error(detail);
+            }
+            const account = await response.json();
+            message.textContent = `Created ${account.username}.`;
+            el("accountUsername").value = "";
+            el("accountPassword").value = "";
+            if (state.accountManagerRole === "ADMIN") el("accountTenantIds").value = "";
+            await loadManagedAccounts();
+        } catch (error) {
+            message.className = "account-form-message error";
+            message.textContent = error.message || "Unable to create account.";
+        } finally {
+            button.disabled = false;
+        }
+    });
+    el("accountRole").addEventListener("change", () => {
+        if (state.accountManagerRole === "ADMIN") updateAdminAccountHelp();
+    });
+    el("refreshAccountsButton").addEventListener("click", loadManagedAccounts);
     el("logoutForm").addEventListener("submit", async (event) => {
         event.preventDefault();
         const logoutButton = el("logoutForm").querySelector("button");
         logoutButton.disabled = true;
         try {
-            const response = await fetch("/api/dashboard/csrf-token", { cache: "no-store" });
-            if (response.redirected || !response.headers.get("content-type")?.includes("text/plain")) {
-                window.location.assign("/login");
-                return;
-            }
-            if (!response.ok) throw new Error(`Unable to prepare logout (HTTP ${response.status}).`);
-            const token = (await response.text()).trim();
-            if (!token) throw new Error("The security token was empty.");
-            el("csrfToken").value = token;
+            el("csrfToken").value = await requestCsrfToken();
             el("logoutForm").submit();
         } catch (error) {
             logoutButton.disabled = false;
             setNotice(error.message || "Unable to log out. Please try again.");
         }
     });
-    el("tenantId").addEventListener("keydown", (event) => { if (event.key === "Enter") connect(); });
+    el("tenantId").addEventListener("change", () => {
+        if (!state.connected) return;
+        state.connected = false;
+        state.tickets = [];
+        renderSummary();
+        renderTickets();
+        setConnected("Not connected", "");
+    });
     el("refreshButton").addEventListener("click", () => state.connected ? connect() : el("tenantId").focus());
     el("noticeClose").addEventListener("click", () => setNotice(""));
     el("detailClose").addEventListener("click", () => { el("detailOverlay").hidden = true; });
     el("detailOverlay").addEventListener("click", (event) => { if (event.target === el("detailOverlay")) el("detailOverlay").hidden = true; });
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") el("detailOverlay").hidden = true; });
-    try {
-        el("tenantId").value = localStorage.getItem("support-dashboard-tenant") || "";
-    } catch (error) {
-        el("tenantId").value = "";
-    }
     renderSummary();
     renderTickets();
+    loadCurrentAccount();
+    loadAuthorizedTenants();
+    loadManagedAccounts();
 </script>
 </body>
 </html>

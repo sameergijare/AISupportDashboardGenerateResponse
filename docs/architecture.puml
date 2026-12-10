@@ -13,12 +13,12 @@ package "Browser" {
 }
 
 package "Spring Boot Application :8080" {
-  component "Spring Security\nForm login / session / CSRF" as Security
-  component "TenantFilter\nX-Tenant-ID" as TenantFilter
+  component "Spring Security\nDatabase-backed users\nPassword encoder / session / CSRF" as Security
+  component "TenantFilter\nAfter authentication\nValidate account-tenant access" as TenantFilter
   component "TenantContext\n(ThreadLocal)" as TenantContext
 
   package "Web Layer" {
-    component "DashboardApiController\nTicket summaries with saved AI draft\nGET /api/dashboard/csrf-token" as DashboardApi
+    component "DashboardApiController\nGET authorized tenants / tickets\nGET /api/dashboard/csrf-token" as DashboardApi
     component "TicketDashboardController\nLegacy URL redirect" as LegacyController
     component "SmokeTestController\nDiagnostic / knowledge seed" as SmokeController
   }
@@ -30,6 +30,12 @@ package "Spring Boot Application :8080" {
     component "DataInitializer\nDemo ticket and knowledge seed" as DataInitializer
     component "FileSystemKnowledgeBaseIngestionRunner\nApplicationRunner" as FileIngestion
     component "KnowledgeBaseChunkStore\nTransactional JDBC upsert" as ChunkStore
+    component "TenantAccessService\nMembership lookup" as TenantAccessService
+    component "DatabaseAccountDetailsService\nLoad account credentials" as AccountDetailsService
+    component "AccountBootstrapInitializer\nSeed first admin only" as AccountBootstrap
+    component "AdminAccountController\nGlobal admin account APIs" as AccountAdmin
+    component "AccountManagementController\nTenant-scoped account UI/API" as AccountManagement
+    component "AccountProvisioningService\nHash credentials, enforce account roles and tenant scope" as AccountProvisioning
   }
 
   package "Persistence Layer" {
@@ -40,6 +46,8 @@ package "Spring Boot Application :8080" {
 database "PostgreSQL + pgvector" as PostgreSQL {
   frame "Application tables" {
     component "tickets\ncustomers / users / messages" as TicketData
+    component "local_accounts\nUsername / password hash / role / enabled" as LocalAccountData
+    component "account_tenant_access\nAccount username + tenant ID" as AccountTenantData
     component "knowledge_embeddings\nTenant-scoped chunks\nsource_path / chunk_index / vector(384)" as KnowledgeData
     component "ticket_classification_anchors\nVector classification examples" as AnchorData
   }
@@ -51,10 +59,21 @@ component "Ollama\nqwen2.5:0.5b\nlocalhost:11434" as Ollama
 
 Agent --> Dashboard : Sign in and use workspace
 Dashboard --> Security : Authenticated browser session
+Security --> AccountDetailsService : Authenticate username and password
+AccountDetailsService --> LocalAccountData : Load hashed account credentials
+Dashboard --> DashboardApi : GET authorized tenants
 Dashboard --> DashboardApi : GET tickets\nX-Tenant-ID
 Dashboard --> DashboardApi : GET csrf-token for logout
-DashboardApi --> TenantFilter : Tenant-scoped request
-TenantFilter --> TenantContext : Set and clear request tenant
+Dashboard --> AccountManagement : List / create tenant-scoped accounts
+TenantFilter --> TenantAccessService : Verify authenticated account + tenant
+TenantAccessService --> AccountTenantData : Query assigned tenants
+TenantFilter --> TenantContext : Set authorized tenant / clear after request
+DashboardApi --> TenantAccessService : List current account tenants
+AccountBootstrap --> AccountProvisioning : Bootstrap first administrator
+AccountAdmin --> AccountProvisioning : Admin-only account operations
+AccountManagement --> AccountProvisioning : Admin creates tenant admins;\ntenant admins create scoped support users
+AccountProvisioning --> LocalAccountData : Persist password hash and role
+AccountProvisioning --> AccountTenantData : Persist tenant grants
 DashboardApi --> Repositories : findByTenantId(tenant)
 Repositories --> PostgreSQL : JPA queries
 PostgreSQL --> Repositories : Ticket records
@@ -83,10 +102,15 @@ note right of DashboardApi
   The dashboard derives summary cards, category and
   priority breakdowns, and confidence groups from the
   tenant-scoped ticket summaries returned by the API.
+  GET /api/dashboard/tenants only returns the current
+  authenticated account's assigned tenant IDs.
 end note
 
 note bottom of FileIngestion
-  Disabled when knowledge-base.directory is empty.
+  Configured with tenant-to-folder mappings
+  under knowledge-base.tenants.
+  Legacy single-tenant directory settings
+  remain supported.
   Supports UTF-8 .txt and .md documents recursively;
   chunks text at 1,200 characters with 150 overlap.
   Unchanged chunks are reused. Removing a whole file
@@ -101,9 +125,21 @@ note bottom of ChunkStore
 end note
 
 note bottom of TenantFilter
-  Sets request tenant context from X-Tenant-ID.
+  Runs inside Spring Security after authentication.
+  Rejects missing or unassigned X-Tenant-ID values.
   Seeders and filesystem ingestion explicitly set
   tenant_id; the entity listener class is not registered.
+end note
+
+note bottom of AccountTenantData
+  Tenant assignments are persisted and checked
+  against the authenticated account on each request.
+end note
+
+note bottom of LocalAccountData
+  Passwords are stored as encoder hashes.
+  Bootstrap credentials are used only when
+  this table is empty.
 end note
 
 note bottom of Analyzer

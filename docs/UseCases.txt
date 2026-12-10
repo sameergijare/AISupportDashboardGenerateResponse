@@ -31,6 +31,20 @@ These are strongest where teams handle many repetitive questions and can provide
 
 Current scope note: The project displays drafts in the dashboard, but sending replies through an external help-desk or email integration is not yet part of this flow.
 
+Use Case: Delegate Tenant Account Administration
+
+Goal: Let the bootstrap administrator delegate account creation without granting tenant-wide administrative access.
+
+Primary actor: Bootstrap administrator; tenant administrator
+
+Main flow:
+1. The bootstrap administrator creates a tenant administrator and assigns exactly one tenant.
+2. The tenant administrator signs in and opens the Accounts view.
+3. The tenant administrator creates support accounts for that tenant.
+4. The system enforces the tenant scope and does not allow tenant administrators to create administrators or grant access to another tenant.
+
+Outcome: Each tenant administrator can provision support users only within their assigned tenant.
+
 
 Use Case: Ingest Knowledge-Base Documents from a Filesystem Folder
 
@@ -41,22 +55,23 @@ Supporting systems: Spring Boot startup runner, configured filesystem folder, lo
 
 Preconditions:
 - PostgreSQL and the pgvector extension are available.
-- The operator configures KNOWLEDGE_BASE_DIRECTORY and KNOWLEDGE_BASE_TENANT_ID.
-- The application process can read the configured folder.
+- The operator configures tenant IDs and their document folders under knowledge-base.tenants.
+- The application process can read each configured folder.
 
-Trigger: The application starts with a non-empty KNOWLEDGE_BASE_DIRECTORY setting.
+Trigger: The application starts with one or more tenant-folder mappings configured.
 
 Main flow:
-1. The startup runner recursively scans the configured folder for UTF-8 .txt and .md files.
+1. The startup runner processes each configured tenant-folder mapping and recursively scans its folder for UTF-8 .txt and .md files.
 2. The system normalizes each non-empty document and splits it into 1,200-character chunks with 150-character overlap.
-3. For each file, the system checks stored chunks for the configured tenant and relative source path.
+3. For each file, the system checks stored chunks for that tenant ID and relative source path.
 4. Unchanged chunks reuse their stored vectors; changed or new chunks are embedded locally.
 5. The system transactionally upserts the file's chunks and vectors into knowledge_embeddings.
 6. If a modified file has fewer chunks, obsolete chunk indexes for that file are removed.
 7. Later ticket-reply retrieval can search these chunks by tenant and vector similarity.
 
 Alternate flows:
-- If KNOWLEDGE_BASE_DIRECTORY is unset, filesystem ingestion is skipped.
+- If no tenant-folder mappings are configured, filesystem ingestion is skipped.
+- A single folder can alternatively use KNOWLEDGE_BASE_DIRECTORY and KNOWLEDGE_BASE_TENANT_ID, but these legacy settings cannot be combined with tenant-folder mappings.
 - Unsupported file types are ignored; empty supported files are skipped.
 - If the directory is configured but missing or unreadable, startup reports an error instead of silently ignoring the ingestion failure.
 

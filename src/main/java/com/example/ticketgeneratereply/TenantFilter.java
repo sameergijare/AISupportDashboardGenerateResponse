@@ -1,69 +1,84 @@
 package com.example.ticketgeneratereply;
 
-
-
-import jakarta.servlet.*;
+import com.example.ticketgeneratereply.security.TenantAccessService;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
 import java.io.IOException;
 
-/**
- * Intercepts incoming HTTP requests to resolve and extract the Tenant Identifier.
- */
 @Component
-@Order(1)
-public class TenantFilter implements Filter {
+public class TenantFilter extends OncePerRequestFilter {
 
     private static final String TENANT_HEADER = "X-Tenant-ID";
+    private final TenantAccessService tenantAccessService;
+
+    public TenantFilter(TenantAccessService tenantAccessService) {
+        this.tenantAccessService = tenantAccessService;
+    }
 
     @Override
-    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
-            throws IOException, ServletException {
-
-        HttpServletRequest httpRequest = (HttpServletRequest) request;
-        HttpServletResponse httpResponse = (HttpServletResponse) response;
-
-        String requestPath = httpRequest.getRequestURI().substring(httpRequest.getContextPath().length());
-        if (isTenantExemptRequest(httpRequest.getMethod(), requestPath)) {
-            chain.doFilter(request, response);
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (isTenantExemptRequest(request.getMethod(), path)) {
+            filterChain.doFilter(request, response);
             return;
         }
 
-        // Strategy: Resolve via custom header. (Alternative: parse the request server host name url)
-        String tenantId = httpRequest.getHeader(TENANT_HEADER);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication is required.");
+            return;
+        }
 
-        if (tenantId == null || tenantId.trim().isEmpty()) {
-            httpResponse.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            httpResponse.getWriter().write("Missing required Multi-Tenant Context Routing Header.");
+        String tenantId = request.getHeader(TENANT_HEADER);
+        if (tenantId == null || tenantId.isBlank()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing required X-Tenant-ID header.");
+            return;
+        }
+
+        var authorizedTenants = tenantAccessService.getAuthorizedTenants(authentication.getName());
+        if (!authorizedTenants.contains(tenantId)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("text/plain;charset=UTF-8");
+            response.getWriter().write("Server authenticated account '" + authentication.getName()
+                    + "' is not authorized for tenant '" + tenantId + "'. Authorized tenants: "
+                    + String.join(", ", authorizedTenants));
             return;
         }
 
         try {
             TenantContext.setCurrentTenantId(tenantId);
-            chain.doFilter(request, response);
+            filterChain.doFilter(request, response);
         } finally {
-            // Vital: Clear context to avoid leakage into recycled thread pools
             TenantContext.clear();
         }
     }
 
     private boolean isTenantExemptRequest(String method, String path) {
-        if (path.equals("/login") || path.equals("/logout")
-                || path.equals("/api/dashboard/csrf-token") || path.equals("/error")) {
+        if (path.equals("/login") || path.equals("/logout") || path.equals("/error")
+                || path.equals("/api/dashboard/csrf-token")
+                || path.equals("/api/dashboard/session")
+                || path.equals("/api/dashboard/tenants")
+                || path.startsWith("/api/admin/")
+                || path.equals("/api/account-management")
+                || path.startsWith("/api/account-management/")) {
             return true;
         }
         if (!"GET".equalsIgnoreCase(method)) {
             return false;
         }
 
-        return path.equals("/")
-                || path.equals("/index.html")
-                || path.equals("/favicon.ico")
-                || path.startsWith("/css/")
-                || path.startsWith("/js/")
-                || path.startsWith("/static/")
-                || path.startsWith("/webjars/");
+        return path.equals("/") || path.equals("/index.html") || path.equals("/favicon.ico")
+                || path.startsWith("/css/") || path.startsWith("/js/")
+                || path.startsWith("/static/") || path.startsWith("/webjars/");
     }
 }

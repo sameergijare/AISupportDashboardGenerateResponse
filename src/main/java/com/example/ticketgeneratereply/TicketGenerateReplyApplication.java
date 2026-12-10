@@ -1,15 +1,18 @@
 package com.example.ticketgeneratereply;
 
 
-
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
@@ -26,9 +29,20 @@ public class TicketGenerateReplyApplication {
 @EnableWebSecurity
 class SecurityConfiguration {
 
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    FilterRegistrationBean<TenantFilter> tenantFilterRegistration(TenantFilter tenantFilter) {
+        FilterRegistrationBean<TenantFilter> registration = new FilterRegistrationBean<>(tenantFilter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, TenantFilter tenantFilter) throws Exception {
         http
                 // Configure CSRF protection to be fully htmx-compatible using a Cookie engine
                 .csrf(csrf -> csrf
@@ -39,6 +53,9 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         // Allow public access to assets, static layouts, or webhook endpoints
                         .requestMatchers("/css/**", "/js/**", "/webhooks/**", "/static/**").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/account-management", "/api/account-management/**")
+                        .hasAnyRole("ADMIN", "TENANT_ADMIN")
                         // Secure your core management dashboard endpoints
                         .requestMatchers("/", "/index.html", "/dashboard/**", "/api/dashboard/**").authenticated()
                         .anyRequest().permitAll()
@@ -50,7 +67,8 @@ class SecurityConfiguration {
                 .logout(logout -> logout
                         .logoutSuccessUrl("/login")
                         .permitAll()
-                );
+                )
+                .addFilterAfter(tenantFilter, AnonymousAuthenticationFilter.class);
         return http.build();
     }
 }

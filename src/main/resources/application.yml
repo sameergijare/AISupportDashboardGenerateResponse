@@ -3,8 +3,15 @@ server:
   port: 8080
 
 knowledge-base:
-  directory: ${KNOWLEDGE_BASE_DIRECTORY:}
-  tenant-id: ${KNOWLEDGE_BASE_TENANT_ID:uk-retail-test-ltd}
+  tenants:
+    uk-retail-test-ltd: F:/Java/demo/src/test/resources/knowledge-base
+    acme-saas: F:/Java/demo/src/test/resources/knowledge-base-other
+
+#knowledge-base:
+  #directory: ${KNOWLEDGE_BASE_DIRECTORY:F:\Java\demo\src\test\resources\knowledge-base}
+  #tenant-id: ${KNOWLEDGE_BASE_TENANT_ID:uk-retail-test-ltd}
+  #tenants: {
+    #acme-saas:F:\Java\demo\src\test\resources\knowledge-base-other}
 
 spring:
   application:

@@ -1,6 +1,7 @@
 package com.example.ticketgeneratereply.controller;
 
 
+import com.example.ticketgeneratereply.TenantContext;
 import com.example.ticketgeneratereply.db.TicketRepository;
 import com.example.ticketgeneratereply.db.Message;
 import com.example.ticketgeneratereply.db.Ticket;
@@ -34,7 +35,7 @@ public class TicketDashboardController {
      */
     @GetMapping("/{id}")
     public String getTicketDetail(@PathVariable("id") UUID id, Model model) {
-        Ticket ticket = ticketRepository.findById(id)
+        Ticket ticket = ticketRepository.findByIdAndTenantId(id, TenantContext.getCurrentTenantId())
                 .orElseThrow(() -> new EntityNotFoundException("Requested support ticket not found."));
 
         model.addAttribute("ticket", ticket);
@@ -58,7 +59,7 @@ public class TicketDashboardController {
                                  Model model) {
         // Business Logic Simulation: In production, lookup message via messageRepository
         // For compilation integrity against the shared schema mapping:
-        Ticket ticket = ticketRepository.findAll().stream()
+        Ticket ticket = ticketRepository.findByTenantId(TenantContext.getCurrentTenantId()).stream()
                 .flatMap(t -> t.getMessages().stream())
                 .filter(m -> m.getId().equals(messageId))
                 .map(message -> message.getTicket())
